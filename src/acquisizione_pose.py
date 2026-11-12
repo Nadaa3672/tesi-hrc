@@ -117,10 +117,21 @@ def main():
     larghezza = int(webcam.get(cv2.CAP_PROP_FRAME_WIDTH))
     altezza = int(webcam.get(cv2.CAP_PROP_FRAME_HEIGHT))
 
+    # Il video si apre dopo i primi 3 secondi, quando si conosce la velocità vera della webcam
+    # (misurata tra il 1° e il 3° secondo: nel primo la webcam si sta ancora regolando):
+    # con poca luce molte webcam scendono a circa 15 fotogrammi al secondo, e un video salvato
+    # "a 30" scorrerebbe al doppio della velocità.
     registratore = None
-    if args.video:
-        registratore = cv2.VideoWriter(str(base) + ".mp4",
-                                       cv2.VideoWriter_fourcc(*"mp4v"), 30, (larghezza, altezza))
+    in_attesa = []
+    tempi_attesa = []
+
+    def apri_video(fps_misurati):
+        writer = cv2.VideoWriter(str(base) + ".mp4", cv2.VideoWriter_fourcc(*"mp4v"),
+                                 max(1.0, fps_misurati), (larghezza, altezza))
+        for fotogramma in in_attesa:
+            writer.write(fotogramma)
+        in_attesa.clear()
+        return writer
 
     opzioni = vision.PoseLandmarkerOptions(
         base_options=BaseOptions(model_asset_path=str(MODELLO)),
@@ -162,8 +173,15 @@ def main():
             ms = max(int(t_s * 1000), ultimo_ms + 1)
             ultimo_ms = ms
 
-            if registratore is not None:
-                registratore.write(immagine)
+            if args.video:
+                if registratore is not None:
+                    registratore.write(immagine)
+                else:
+                    in_attesa.append(immagine.copy())
+                    tempi_attesa.append(t_s)
+                    if t_s >= 3.0:
+                        dopo_un_secondo = [x for x in tempi_attesa if x >= 1.0]
+                        registratore = apri_video(len(dopo_un_secondo) / (t_s - dopo_un_secondo[0]))
             if microfono is not None:
                 microfono.svuota()
 
@@ -204,6 +222,8 @@ def main():
     durata = time.perf_counter() - inizio
     info_audio = microfono.ferma() if microfono is not None else {}
     webcam.release()
+    if args.video and registratore is None and in_attesa:  # registrazione più corta di 3 secondi
+        registratore = apri_video(len(in_attesa) / max(durata, 1e-3))
     if registratore is not None:
         registratore.release()
     cv2.destroyAllWindows()
@@ -235,7 +255,11 @@ def main():
     with open(str(base) + "_info.json", "w", encoding="utf-8") as f:
         json.dump(info, f, indent=2, ensure_ascii=False)
 
-    print(f"Fatto: {frame_con_persona}/{frame} fotogrammi con una persona, {durata:.1f} s.")
+    print(f"Fatto: {frame_con_persona}/{frame} fotogrammi con una persona, {durata:.1f} s "
+          f"({frame / durata if durata > 0 else 0:.1f} fotogrammi al secondo).")
+    if durata > 0 and frame / durata < 24:
+        print("ATTENZIONE: meno di 24 fotogrammi al secondo. Di solito è poca luce: la webcam allunga "
+              "l'esposizione e i movimenti risultano mossi. Aggiungi luce frontale e riprova.")
     print(f"File salvati in {CARTELLA_DATI} con prefisso {base.name}")
 
 

@@ -145,14 +145,16 @@ Per misurarlo si registra una sequenza divisa in tratti (SPAZIO all'inizio di og
 
 ```
 python src/acquisizione_pose.py --sessione stabilita --video
-python src/stabilita.py data/<prefisso>_stabilita_pose.csv --segmenti ferma lenti veloci complessi compito --video
+python src/estrai_da_video.py data/<prefisso>_stabilita.mp4
+python src/stabilita.py data/<prefisso>_stabilita_pose.csv --segmenti ferma lenti veloci complessi --video
 ```
 
-Per naso, spalle, gomiti e polsi, e per ogni tratto, lo script conta i fotogrammi anomali (salti impossibili,
-punti fuori traiettoria, ossa che cambiano lunghezza nella posa in metri), li raggruppa in raffiche di fotogrammi
-consecutivi (1, 2–4, 5–9, 10 o più), misura il tremolio quando si sta ferme e quanto spesso MediaPipe dichiara il
-punto poco visibile. Crea `*_stabilita.csv`, un grafico `*_stabilita.png` con gli errori in rosso e, con `--video`,
-`*_scheletro.mp4`: il video con lo scheletro disegnato (verde = normale, giallo = poco visibile, rosso = anomalo),
+Per naso, spalle, gomiti e polsi, e per ogni tratto, lo script conta gli **scatti** (il punto salta via e torna) e,
+per i polsi, gli **errori di posizione** (il polso del corpo è lontano dalla mano vista dal modello delle mani);
+li raggruppa in raffiche di fotogrammi consecutivi (1, 2–4, 5–9, 10 o più), misura il tremolio quando si sta ferme e
+quanto spesso MediaPipe dichiara il punto poco visibile. Crea `*_stabilita.csv`, un grafico `*_stabilita.png` con gli
+errori in rosso e, con `--video`, `*_scheletro.mp4`: il video con lo scheletro disegnato (verde = normale,
+giallo = poco visibile, rosso = anomalo, cerchio azzurro = polso secondo il modello delle mani),
 per controllare a occhio se gli errori segnalati sono veri.
 
 ## Le misure

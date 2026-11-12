@@ -2,6 +2,50 @@
 
 Le decisioni di progetto più importanti, con il motivo. Le voci più recenti sono in alto.
 
+## 11–12 novembre 2026 – Analisi di stabilità dei punti
+
+- Strumento `stabilita.py`. Due tipi di errore, come chiesto dal prof (scatti isolati o errori consecutivi):
+  - **scatti**: il punto salta in un posto sbagliato e torna (salto più veloce di 30 larghezze delle spalle al
+    secondo, oppure distanza oltre 0,4 larghezze delle spalle dalla mediana di 9 fotogrammi);
+  - **errori di posizione dei polsi**: il polso resta in un posto sbagliato per più fotogrammi. Si trovano
+    confrontando il polso del corpo con una seconda stima indipendente, il modello delle mani di MediaPipe
+    (polso della mano a più di 0,5 larghezze delle spalle).
+  Gli errori consecutivi si contano come raffiche (1, 2–4, 5–9, 10 o più fotogrammi); nei tratti fermi si misura il
+  tremolio. Si escludono 2 s all'inizio e alla fine di ogni tratto (passaggi tra un tratto e l'altro).
+- Taratura: le soglie degli scatti sono state scelte confrontandole con il modello delle mani su due registrazioni.
+  Soglie più basse segnalavano soprattutto movimenti veri (precisione 10–20%); con quelle scelte quasi tutti gli scatti
+  segnalati sono errori veri. Un controllo sulla lunghezza delle ossa nella posa in metri è stato provato e scartato:
+  la posa in metri di MediaPipe non mantiene costante la lunghezza delle ossa, e il 98% delle segnalazioni era falso.
+- Tre registrazioni con luce diversa (seduta senza scrivania, inquadrati testa, mani e metà busto; tratti: ferma,
+  movimenti lenti, veloci, complessi con braccia incrociate, mani al viso o dietro la testa, mani sovrapposte,
+  rotazioni del busto). Percentuali di fotogrammi con errori di posizione dei polsi, rispetto al modello delle mani:
+
+| | Prova 1 (lampadina, 11/11) | Prova 2 (soffitto, 11/11) | Prova 3 (luce del giorno, 12/11) |
+| --- | --- | --- | --- |
+| Fotogrammi al secondo | 14,9 | 18,4 | 29,2 |
+| Naso e spalle | nessun errore; tremolio 0,2–0,4 cm | nessun errore; tremolio 0,2–0,3 cm | nessun errore; tremolio 0,2–0,3 cm |
+| Gomiti | nessuno scatto; tremolio 0,5–1,0 cm | nessuno scatto; tremolio 0,4–0,6 cm | quasi nessuno scatto; tremolio 0,5 cm |
+| Polsi, movimenti lenti | 0–2% | 0% | 0% |
+| Polsi, movimenti veloci | 0–0,6% | 0–0,2% | 0–1,7% (scatti di 1 fotogramma) |
+| Polsi, movimenti complessi | 4–13%, raffiche fino a 8 fotogrammi | 2–3%, fino a 6 | 1,7–2,4%, fino a 16 |
+| Errori trovati dalla sola traiettoria | 2 su 45 | 3 su 14 | 22 su 36 (precisione 0,79) |
+| Errori segnalati dalla visibilità di MediaPipe | 0 su 45 | 0 su 14 | 1 su 36 |
+
+- Controllo a occhio sui fotogrammi (prova 3): negli scatti dei movimenti veloci il polso finisce per un solo
+  fotogramma in basso, lungo l'avambraccio, mentre la mano è in alto; nei movimenti complessi (mano dietro la testa)
+  il polso resta per alcuni fotogrammi sul busto.
+- Cosa significa:
+  - testa, spalle e gomiti sono stabili in tutte le condizioni;
+  - gli errori riguardano i polsi, soprattutto nei movimenti complessi (occlusioni, mani vicino al viso o alla testa);
+  - la luce conta: da 15 a 29 fotogrammi al secondo gli errori nei movimenti complessi scendono da 4–13% a circa 2%;
+  - con buona luce gli errori diventano più spesso scatti brevi, che si trovano anche dalla sola traiettoria (61%);
+    con poca luce sono soprattutto errori di posizione prolungati, che si vedono solo con una seconda stima;
+  - la visibilità dichiarata da MediaPipe non serve a riconoscerli.
+- Proposta di correzione a valle: (1) quando il modello delle mani vede la mano e non è d'accordo, si usa il suo polso;
+  (2) gli scatti isolati si sostituiscono con la mediana dei fotogrammi vicini; (3) i brevi tratti senza stima
+  affidabile (fino a circa 0,5 s) si interpolano; (4) le finestre con tratti più lunghi si segnalano come poco affidabili.
+- Condizioni di registrazione da usare d'ora in poi: luce frontale o del giorno, almeno 25 fotogrammi al secondo.
+
 ## 11 novembre 2026 – Incontro 4: qualità dei segnali prima dei modelli
 
 - Indicazioni del prof:
