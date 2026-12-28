@@ -18,7 +18,12 @@ tesi-hrc/
 ├── requirements.txt           librerie Python necessarie
 ├── DIARIO.md                  diario di bordo: decisioni prese e perché
 ├── src/
-│   ├── acquisizione_pose.py   webcam (+ microfono) -> corpo in tempo reale (anche in metri), video, audio, eventi
+│   ├── dividi_prove.py        task con i blocchetti: battiti di mani -> le 15 prove della sessione
+│   ├── misure_prove.py        task con i blocchetti: misure per ogni prova (durata, polso, pause, sguardi, orologio)
+│   ├── pipeline.py            pipeline 1.0: tutti i segnali -> tempo che manca alla fine della prova, con studi ablativi
+│   ├── acquisizione_pose.py   webcam o RealSense (+ microfono) -> corpo in tempo reale (anche in metri), video, audio, eventi
+│   ├── camera_realsense.py    lettura della camera Intel RealSense (colore + profondità allineata)
+│   ├── prova_realsense.py     prova veloce della RealSense prima di registrare
 │   ├── registra_audio.py      registrazione del microfono sincronizzata con il video
 │   ├── importa_orologio.py    smartwatch (zip di Sensor Logger) -> polso e battito, allineati al video
 │   ├── estrai_da_video.py     video -> viso + orientamento della testa, mani (e corpo/profondità, se mancano)
@@ -73,7 +78,8 @@ sensori dell'orologio attivi (Heart Rate, Wrist Motion). Una volta sola: sul tel
 Logger "Senza restrizioni"; sull'orologio, permesso "Sensori del corpo" e cinturino ben aderente.
 
 1. Sveglia l'orologio e apri Sensor Logger **sull'orologio**; avvia la registrazione (dal telefono o dall'orologio).
-2. Aspetta che sull'orologio compaia il battito (non più 0): vuol dire che l'orologio sta registrando.
+2. Aspetta circa 30 secondi: il battito compare nei dati dopo circa 20 secondi (sull'orologio la schermata
+   di Sensor Logger mostra solo il tempo, non il battito).
 3. Avvia la webcam: `python src/acquisizione_pose.py --sessione prova --video`
 4. Aspetta circa 10 secondi con le mani ferme.
 5. **Scuoti il polso con l'orologio 3 volte davanti alla webcam** e premi SPAZIO: servirà ad allineare.
@@ -157,6 +163,83 @@ errori in rosso e, con `--video`, `*_scheletro.mp4`: il video con lo scheletro d
 giallo = poco visibile, rosso = anomalo, cerchio azzurro = polso secondo il modello delle mani),
 per controllare a occhio se gli errori segnalati sono veri.
 
+### 7. Camera Intel RealSense (colore + profondità)
+
+La RealSense D435if, oltre al colore, misura la distanza di ogni pixel dalla camera. Va collegata a una
+porta **USB 3** (su USB 2 spesso non funziona) e serve la libreria: `pip install pyrealsense2`.
+Prima di registrare, una prova veloce (finestra di 10 secondi, poi salva una foto colore + profondità in `data/`):
+
+```
+python src/prova_realsense.py
+```
+
+Per registrare si usa lo stesso script di sempre con `--realsense`; con `--profondita` salva anche
+l'immagine di profondità di ogni fotogramma:
+
+```
+python src/acquisizione_pose.py --sessione prova --realsense --video --profondita
+```
+
+Oltre ai file di sempre crea `*_pose3d_camera.csv` (i punti del corpo in metri, **misurati** con la profondità)
+e la cartella `*_profondita/`. La camera va messa ad almeno 30–40 cm dalla zona di lavoro: più vicino la
+profondità manca.
+
+**Per le sessioni del task: `--posa-dopo`.** Cercare la posa mentre si salvano video, profondità e audio
+può rallentare il computer: il 12/12 la registrazione è scesa a 15 fotogrammi al secondo (la camera ne dava
+30, il programma ne elaborava uno ogni due). Con `--posa-dopo` durante la registrazione si salvano solo
+video, profondità e audio, e la posa si estrae dopo:
+
+```
+python src/acquisizione_pose.py --sessione normale1 --realsense --video --profondita --audio --posa-dopo --dati C:\datiTesi\registrazioni
+python src/estrai_da_video.py C:\datiTesi\registrazioni\<prefisso>.mp4
+```
+
+Il secondo comando crea `*_pose.csv`, `*_pose3d.csv`, `*_pose3d_camera.csv` (dalla cartella `*_profondita/`),
+`*_mani.csv` e `*_viso.csv`. Alla fine della registrazione lo script dice quanti fotogrammi della camera non
+sono stati registrati: deve restare vicino a 0.
+
+### 8. Task con i blocchetti: dividere la sessione nelle prove
+
+Ogni prova comincia e finisce con un battito di mani. Dopo `estrai_da_video.py`:
+
+```
+python src/dividi_prove.py C:\datiTesi\registrazioni\<prefisso>
+```
+
+Trova i battiti nell'audio e scarta i colpi dei blocchetti (più energia sotto 1000 Hz, oppure polsi lontani
+nel video, oppure troppo vicini a un battito più forte). I margini sono stretti: guarda sempre l'immagine di
+controllo e, se un suono è stato classificato male, rilancia con `--escludi <secondi>` o `--includi <secondi>`
+(`--includi` trova anche un battito troppo leggero per la soglia, cercando il suono più forte entro ±0,5 s). Crea `*_prove.csv` (inizio, fine, durata, configurazione, ordine del
+post-it, errore voluto di ogni prova), `*_battiti.csv` e `*_battiti_controllo.jpg` (un fotogramma per ogni
+suono forte: verde = battito, rosso = scartato) per il controllo a occhio. Gli errori voluti di ogni sessione
+sono scritti nel piano all'inizio dello script.
+
+### 9. Task con i blocchetti: misure per ogni prova
+
+```
+python src/misure_prove.py C:\datiTesi\registrazioni\<prefisso1> C:\datiTesi\registrazioni\<prefisso2> ... --tutte C:\datiTesi\registrazioni\misure_prove_tutte.csv
+```
+
+Per ogni prova: durata, velocità del polso destro nell'immagine (in larghezze di spalle), pause, sotto-movimenti
+per blocchetto, sguardi verso sinistra e, se c'è l'orologio, rotazione del polso e battito. Crea `*_misure_prove.csv`.
+
+### 10. Pipeline 1.0: dai segnali a un valore
+
+```
+python src/pipeline.py C:\datiTesi\registrazioni
+python src/pipeline.py C:\datiTesi\registrazioni --ablazioni
+python src/pipeline.py C:\datiTesi\registrazioni --senza audio viso
+```
+
+Usa tutte le sessioni della cartella che hanno `*_prove.csv`. Taglia ogni prova in finestre di 2 s (ogni 0,5 s),
+calcola le misure di ogni modulo (contesto, esperienza, corpo, profondità, mani, testa, viso, audio, polso,
+battito) e stima per ogni finestra **quanti secondi mancano alla fine della prova**. Confronta tre modelli
+(mediana della configurazione senza sensori, regressione ridge, gradient boosting) addestrando su tutte le
+sessioni tranne una e provando su quella, a turno. Con `--ablazioni` toglie un modulo alla volta e prova
+ogni modulo da solo insieme al contesto. `--senza` spegne dei moduli. Le finestre si calcolano la prima volta
+e si riusano (`--ricalcola` per rifarle). Scrive in `<cartella>\pipeline`: `finestre_*.csv`, `previsioni.csv`,
+`risultati_modelli.csv`, `ablazioni.csv`, `grafico_sessione.png`, `grafico_ablazioni.png`.
+
 ## Le misure
 
 | Gruppo | Misure |
@@ -184,6 +267,13 @@ Le velocità non vengono calcolate attraverso un "salto" tra fotogrammi.
   `x` e `y` (posizione nell'immagine, da 0 a 1), `z` (profondità relativa) e `vis` (visibilità, da 0 a 1).
 - `*_pose3d.csv`: gli stessi 33 punti in **metri** ("world landmarks" di MediaPipe), con l'origine a metà
   tra le anche: `x` verso destra dell'immagine, `y` verso il basso, `z` più piccolo = più vicino alla webcam.
+- `*_pose3d_camera.csv` (solo RealSense): i 33 punti in metri misurati con la profondità della camera, nel
+  sistema della camera: `x` verso destra, `y` verso il basso, `z` distanza dalla camera. Celle vuote dove la
+  profondità manca (punto fuori dall'immagine, troppo vicino, superficie che non riflette). `frame_camera` è il
+  numero di fotogramma della camera: se salta, la camera ha perso dei fotogrammi.
+- `*_profondita/` (solo RealSense con `--profondita`): un PNG a 16 bit per fotogramma, con la distanza in
+  millimetri, allineato all'immagine a colori. Gli intrinseci della camera sono in `*_info.json`.
+- `*_tempi.csv`: per OGNI fotogramma del video, il tempo `t_s` e (RealSense) il numero `frame_camera`.
 - `*_eventi.csv`: i momenti in cui hai premuto SPAZIO.
 - `*_viso.csv`: per ogni fotogramma, i 52 valori del viso da 0 a 1 (es. `eyeBlinkLeft` = palpebra chiusa,
   `jawOpen` = bocca aperta) e l'orientamento della testa in gradi: `testa_pitch` (su/giù:
@@ -195,7 +285,9 @@ Le velocità non vengono calcolate attraverso un "salto" tra fotogrammi.
   la valenza (espressione positiva o negativa) e l'attivazione (intensità).
   Modello: EmotiEffLib `enet_b0_8_va_mtl`, addestrato sul dataset AffectNet.
 - `*_finestre.csv`: le misure ogni 30 secondi.
-- `*_info.json`: durata, fotogrammi al secondo, note, versioni usate e ora esatta di inizio (`inizio_epoch_s`).
+- `*_info.json`: durata, fotogrammi al secondo, note, versioni usate e ora esatta di inizio (`inizio_epoch_s`);
+  con la RealSense anche `fotogrammi_camera_saltati`; con l'audio il nome del `microfono` e `audio_picco_dbfs`
+  (il suono più forte registrato: se resta sotto -30 dBFS l'audio è quasi muto).
 - `*_orologio.csv`: smartwatch a 50 campioni al secondo: `acc_*` accelerazione con la gravità (m/s²),
   `lin_*` senza gravità, `gyr_*` rotazione (rad/s), `grav_*` direzione della gravità; `t_s` sullo stesso
   orologio del video, `t_epoch` ora esatta. Vuoto (NaN) dove mancano dati.
@@ -217,9 +309,15 @@ Le velocità non vengono calcolate attraverso un "salto" tra fotogrammi.
 ## Problemi frequenti
 
 - **"Non riesco ad aprire la webcam"**: chiudi le altre app che la usano (Teams, Zoom) o prova `--camera 1`.
+- **"Nessuna RealSense collegata"** o la camera va a scatti: usa una porta USB 3 (spesso blu o con il simbolo SS)
+  e il cavo in dotazione; chiudi altri programmi che la usano (per esempio RealSense Viewer).
 - **"Modello non trovato"**: esegui `python scarica_modelli.py`.
-- **L'orologio ha buchi nei dati o il battito è sempre 0**: batteria di Sensor Logger "Senza restrizioni"
-  sul telefono, permesso "Sensori del corpo" sull'orologio, cinturino aderente, telefono vicino.
+- **L'orologio ha buchi nei dati o il battito è sempre 0**: il Galaxy Watch spegne lo schermo appena si gira
+  il polso, e a schermo spento Sensor Logger smette di registrare (dati a spezzoni di pochi secondi, battito 0).
+  Soluzione verificata il 13/12: nelle impostazioni dell'orologio, **Orientamento → polso opposto** a quello su
+  cui lo porti; così lo schermo resta acceso (prova di 146 s: nessun buco, ~58 campioni al secondo, battito
+  presente dopo ~20 s). Inoltre: batteria di Sensor Logger "Senza restrizioni" sul telefono, permesso "Sensori
+  del corpo" sull'orologio, cinturino aderente, telefono vicino.
 - **"Allineamento incerto"**: all'inizio scuoti il polso 3 volte ben visibile alla webcam; se serve,
   indica lo sfasamento a mano con `--sfasamento`.
 - **Errore di installazione di mediapipe**: controlla di essere nell'ambiente `tesi` (`conda activate tesi`) con Python 3.12.
