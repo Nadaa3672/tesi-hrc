@@ -20,6 +20,8 @@ Come funziona, in quattro passi:
       corpo       polsi, spalle e testa nell'immagine (*_pose.csv), in larghezze di spalle
       profondita  distanza del busto e della testa dalla camera (*_pose3d_camera.csv)
       mani        apertura della mano e movimento delle dita (*_mani.csv)
+      scatola     mano sopra la scatola (*_scatola.csv, da scatola.py): quanto tempo, quanti
+                  episodi dall'inizio della prova, da quanto dura quello in corso
       testa       orientamento della testa (*_viso.csv)
       viso        alcuni valori dei muscoli del viso (*_viso.csv)
       audio       volume e quota di suono (*.wav)
@@ -66,7 +68,7 @@ SOGLIA_PICCO = 0.5       # spalle/s, come in misure_prove.py
 SOGLIA_TESTA = 12.0      # gradi dalla mediana della sessione
 POLSO_FERMO_MANI = 0.3   # spalle/s: sotto, il polso è quasi fermo e si guardano le dita
 BLOCCHI = {"C1": 6, "C2": 6, "C3": 3}
-MODULI = ["contesto", "esperienza", "corpo", "profondita", "mani", "testa", "viso",
+MODULI = ["contesto", "esperienza", "corpo", "profondita", "mani", "scatola", "testa", "viso",
           "audio", "polso", "battito"]
 
 
@@ -261,6 +263,37 @@ def modulo_mani(S, F):
     return pd.DataFrame(out)
 
 
+def modulo_scatola(S, F):
+    """Episodi con una mano sopra la scatola (scatola.py usa la profondità per distinguere la
+    mano sopra la scatola da quella appoggiata al tavolo dietro). Verificato il 28/12: nelle C2
+    gli episodi per prova sono 6 (mediana), uno per blocchetto, e il tempo sopra la scatola
+    spiega quasi tutto il rallentamento con la distrazione."""
+    sc = S["scatola"]
+    nomi = ("scatola_quota_sopra", "scatola_quota_sopra_dx", "scatola_episodi_finora",
+            "scatola_tempo_finora", "scatola_episodio_in_corso")
+    if sc is None:
+        return pd.DataFrame({c: np.full(len(F), np.nan) for c in nomi})
+    t, x = sc.t_s.values, sc.sopra.values.astype(bool)
+    dt = np.r_[np.diff(t), 0]
+    inizi = t[np.flatnonzero(np.diff(np.r_[0, x.astype(int)]) == 1)]
+    tempo_cumulato = np.cumsum(np.where(x, dt, 0))
+    # da quanto tempo la mano è sopra la scatola senza interruzioni (0 se non c'è)
+    in_corso = np.zeros(len(x))
+    for i in range(1, len(x)):
+        in_corso[i] = in_corso[i - 1] + dt[i - 1] if x[i] and x[i - 1] else 0.0
+    W = Finestre(t, F.a.values, F.b.values)
+    da = F.t_inizio.values + MARGINE_S
+    i0 = np.searchsorted(t, da)
+    ib = np.clip(np.searchsorted(t, F.b.values) - 1, 0, len(t) - 1)
+    return pd.DataFrame({
+        "scatola_quota_sopra": W.applica(x.astype(float), np.mean),
+        "scatola_quota_sopra_dx": W.applica(sc.sopra_dx.values.astype(float), np.mean),
+        "scatola_episodi_finora": (np.searchsorted(inizi, F.b.values) - np.searchsorted(inizi, da)).astype(float),
+        "scatola_tempo_finora": tempo_cumulato[ib] - tempo_cumulato[np.minimum(i0, ib)],
+        "scatola_episodio_in_corso": np.minimum(in_corso[ib], F.b.values - da),
+    })
+
+
 def modulo_testa(S, F):
     viso = S["viso"]
     if viso is None:
@@ -355,11 +388,12 @@ def modulo_battito(S, F):
 
 
 FUNZIONI = {"contesto": modulo_contesto, "esperienza": modulo_esperienza, "corpo": modulo_corpo,
-            "profondita": modulo_profondita, "mani": modulo_mani, "testa": modulo_testa,
+            "profondita": modulo_profondita, "mani": modulo_mani, "scatola": modulo_scatola,
+            "testa": modulo_testa,
             "viso": modulo_viso, "audio": modulo_audio, "polso": modulo_polso,
             "battito": modulo_battito}
 PREFISSI = {"contesto": "ctx_", "esperienza": "esp_", "corpo": "corpo_", "profondita": "prof_",
-            "mani": "mani_", "testa": "testa_", "viso": "viso_", "audio": "audio_",
+            "mani": "mani_", "scatola": "scatola_", "testa": "testa_", "viso": "viso_", "audio": "audio_",
             "polso": "polso_", "battito": "battito_"}
 
 
@@ -375,6 +409,7 @@ def finestre_sessione(base, indice, finestra, passo):
     S = {"base": base, "indice": indice, "prove": leggi(base, "_prove.csv"),
          "posa": leggi(base, "_pose.csv"), "posa3d": leggi(base, "_pose3d_camera.csv"),
          "mani": leggi(base, "_mani.csv"), "viso": leggi(base, "_viso.csv"),
+         "scatola": leggi(base, "_scatola.csv"),
          "orologio": leggi(base, "_orologio.csv"), "battito": leggi(base, "_battito.csv"),
          "rapporto": 480 / 640}
     info = Path(base + "_info.json")

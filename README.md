@@ -20,6 +20,7 @@ tesi-hrc/
 ├── src/
 │   ├── dividi_prove.py        task con i blocchetti: battiti di mani -> le 15 prove della sessione
 │   ├── misure_prove.py        task con i blocchetti: misure per ogni prova (durata, polso, pause, sguardi, orologio)
+│   ├── scatola.py             task con i blocchetti: posizione della scatola e mano sopra la scatola (con la profondità)
 │   ├── pipeline.py            pipeline 1.0: tutti i segnali -> tempo che manca alla fine della prova, con studi ablativi
 │   ├── acquisizione_pose.py   webcam o RealSense (+ microfono) -> corpo in tempo reale (anche in metri), video, audio, eventi
 │   ├── camera_realsense.py    lettura della camera Intel RealSense (colore + profondità allineata)
@@ -221,7 +222,20 @@ python src/misure_prove.py C:\datiTesi\registrazioni\<prefisso1> C:\datiTesi\reg
 ```
 
 Per ogni prova: durata, velocità del polso destro nell'immagine (in larghezze di spalle), pause, sotto-movimenti
-per blocchetto, sguardi verso sinistra e, se c'è l'orologio, rotazione del polso e battito. Crea `*_misure_prove.csv`.
+per blocchetto, sguardi verso sinistra, episodi e tempo con una mano sopra la scatola (se c'è `*_scatola.csv`, vedi
+sotto) e, se c'è l'orologio, rotazione del polso e battito. Crea `*_misure_prove.csv`.
+
+Prima, per la scatola (una volta per sessione, circa un minuto e mezzo):
+
+```
+python src/scatola.py C:\datiTesi\registrazioni\<prefisso>
+```
+
+Trova la scatola nell'immagine (mediana di 40 fotogrammi, zona color legno più grande) e la sua distanza dalla
+camera, poi per ogni fotogramma decide se una mano è sopra la scatola: il palmo deve essere nella colonna della
+scatola e, con la profondità, a −50…+175 mm dalla sua faccia (una mano appoggiata al tavolo dietro la scatola sta
+nello stesso punto dell'immagine ma 200–500 mm più lontano). Crea `*_scatola.csv`, `*_scatola.json` e
+`*_scatola_controllo.jpg` (rettangolo della scatola: da guardare).
 
 ### 10. Pipeline 1.0: dai segnali a un valore
 
@@ -232,8 +246,8 @@ python src/pipeline.py C:\datiTesi\registrazioni --senza audio viso
 ```
 
 Usa tutte le sessioni della cartella che hanno `*_prove.csv`. Taglia ogni prova in finestre di 2 s (ogni 0,5 s),
-calcola le misure di ogni modulo (contesto, esperienza, corpo, profondità, mani, testa, viso, audio, polso,
-battito) e stima per ogni finestra **quanti secondi mancano alla fine della prova**. Confronta tre modelli
+calcola le misure di ogni modulo (contesto, esperienza, corpo, profondità, mani, scatola, testa, viso, audio,
+polso, battito) e stima per ogni finestra **quanti secondi mancano alla fine della prova**. Confronta tre modelli
 (mediana della configurazione senza sensori, regressione ridge, gradient boosting) addestrando su tutte le
 sessioni tranne una e provando su quella, a turno. Con `--ablazioni` toglie un modulo alla volta e prova
 ogni modulo da solo insieme al contesto. `--senza` spegne dei moduli. Le finestre si calcolano la prima volta
