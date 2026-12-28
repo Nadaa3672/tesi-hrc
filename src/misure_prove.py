@@ -22,6 +22,9 @@ per non contare il battito stesso):
     episodi_scatola     quante volte una mano va sopra la scatola (circa uno per blocchetto)
     tempo_scatola       secondi con una mano sopra la scatola
     episodio_piu_lungo  il più lungo (s): esitazioni e correzioni lo allungano
+    gioco_s             secondi di "mano che gioca": sopra la scatola, dita in movimento con il
+                        palmo quasi fermo (per far entrare o sistemare il blocchetto)
+    dita_sopra          movimento tipico delle dita sopra la scatola (mediana, misure di mano/s)
   Orologio (solo se importato, *_orologio.csv e *_battito.csv):
     battito_medio       bpm medio
     rotazione_polso     velocità di rotazione media del polso (rad/s, giroscopio)
@@ -142,8 +145,15 @@ def misure_scatola(scatola, a, b):
     passo = np.median(np.diff(t))
     salti = np.diff(np.r_[0, x, 0])
     durate = (np.flatnonzero(salti == -1) - np.flatnonzero(salti == 1)) * passo
-    return {"episodi_scatola": len(durate), "tempo_scatola": round(float(x.sum() * passo), 2),
-            "episodio_piu_lungo": round(float(durate.max()), 2) if len(durate) else 0.0}
+    out = {"episodi_scatola": len(durate), "tempo_scatola": round(float(x.sum() * passo), 2),
+           "episodio_piu_lungo": round(float(durate.max()), 2) if len(durate) else 0.0}
+    if "gioco" in scatola:
+        out["gioco_s"] = round(float(scatola.gioco.values[m].sum() * passo), 2)
+        dita = np.concatenate([scatola[f"dita_{l}"].values[m][scatola[f"sopra_{l}"].values[m] == 1]
+                               for l in ("dx", "sx")])
+        dita = dita[~np.isnan(dita)]
+        out["dita_sopra"] = round(float(np.median(dita)), 3) if len(dita) >= 10 else np.nan
+    return out
 
 
 def misure_orologio(orologio, battito, a, b):

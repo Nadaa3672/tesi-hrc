@@ -270,7 +270,8 @@ def modulo_scatola(S, F):
     spiega quasi tutto il rallentamento con la distrazione."""
     sc = S["scatola"]
     nomi = ("scatola_quota_sopra", "scatola_quota_sopra_dx", "scatola_episodi_finora",
-            "scatola_tempo_finora", "scatola_episodio_in_corso")
+            "scatola_tempo_finora", "scatola_episodio_in_corso", "scatola_quota_gioco",
+            "scatola_gioco_finora", "scatola_dita_sopra")
     if sc is None:
         return pd.DataFrame({c: np.full(len(F), np.nan) for c in nomi})
     t, x = sc.t_s.values, sc.sopra.values.astype(bool)
@@ -291,7 +292,23 @@ def modulo_scatola(S, F):
         "scatola_episodi_finora": (np.searchsorted(inizi, F.b.values) - np.searchsorted(inizi, da)).astype(float),
         "scatola_tempo_finora": tempo_cumulato[ib] - tempo_cumulato[np.minimum(i0, ib)],
         "scatola_episodio_in_corso": np.minimum(in_corso[ib], F.b.values - da),
+        **misure_gioco(sc, t, dt, W, i0, ib),
     })
+
+
+def misure_gioco(sc, t, dt, W, i0, ib):
+    """Mano che gioca (da scatola.py): quota nella finestra, secondi dall'inizio della prova,
+    movimento tipico delle dita quando la mano è sopra la scatola."""
+    if "gioco" not in sc:
+        return {c: np.full(len(ib), np.nan) for c in
+                ("scatola_quota_gioco", "scatola_gioco_finora", "scatola_dita_sopra")}
+    g = sc.gioco.values.astype(float)
+    cumulato = np.cumsum(g * dt)
+    dita = np.where(sc.sopra_dx.values == 1, sc.dita_dx.values,
+                    np.where(sc.sopra_sx.values == 1, sc.dita_sx.values, np.nan))
+    return {"scatola_quota_gioco": W.applica(g, np.mean),
+            "scatola_gioco_finora": cumulato[ib] - cumulato[np.minimum(i0, ib)],
+            "scatola_dita_sopra": W.applica(dita, np.median, minimo=5)}
 
 
 def modulo_testa(S, F):

@@ -222,8 +222,8 @@ python src/misure_prove.py C:\datiTesi\registrazioni\<prefisso1> C:\datiTesi\reg
 ```
 
 Per ogni prova: durata, velocità del polso destro nell'immagine (in larghezze di spalle), pause, sotto-movimenti
-per blocchetto, sguardi verso sinistra, episodi e tempo con una mano sopra la scatola (se c'è `*_scatola.csv`, vedi
-sotto) e, se c'è l'orologio, rotazione del polso e battito. Crea `*_misure_prove.csv`.
+per blocchetto, sguardi verso sinistra, episodi e tempo con una mano sopra la scatola e secondi di "mano che gioca"
+(se c'è `*_scatola.csv`, vedi sotto) e, se c'è l'orologio, rotazione del polso e battito. Crea `*_misure_prove.csv`.
 
 Prima, per la scatola (una volta per sessione, circa un minuto e mezzo):
 
@@ -234,7 +234,9 @@ python src/scatola.py C:\datiTesi\registrazioni\<prefisso>
 Trova la scatola nell'immagine (mediana di 40 fotogrammi, zona color legno più grande) e la sua distanza dalla
 camera, poi per ogni fotogramma decide se una mano è sopra la scatola: il palmo deve essere nella colonna della
 scatola e, con la profondità, a −50…+175 mm dalla sua faccia (una mano appoggiata al tavolo dietro la scatola sta
-nello stesso punto dell'immagine ma 200–500 mm più lontano). Crea `*_scatola.csv`, `*_scatola.json` e
+nello stesso punto dell'immagine ma 200–500 mm più lontano). Calcola anche la "mano che gioca": sopra la scatola, dita
+che si muovono rispetto al palmo con il palmo quasi fermo (la mano infila o sistema il blocchetto). Se `*_scatola.csv`
+c'è già, ricalcola solo questa parte in pochi secondi (`--ricalcola` rifà tutto). Crea `*_scatola.csv`, `*_scatola.json` e
 `*_scatola_controllo.jpg` (rettangolo della scatola: da guardare).
 
 ### 10. Pipeline 1.0: dai segnali a un valore
