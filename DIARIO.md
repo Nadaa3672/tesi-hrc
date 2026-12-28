@@ -2,6 +2,22 @@
 
 Le decisioni di progetto più importanti, con il motivo. Le voci più recenti sono in alto.
 
+## Dicembre 2026 – Incontro 6: task di assemblaggio e camera RealSense
+
+- Presenti il relatore e i colleghi di robotica (prof. Andrea Gasparri, Martina Lippi).
+- Obiettivo della tesi: confrontare tre comportamenti del robot (fisso, modello comune a tutti, profilo
+  individuale) e mostrare che l'adattamento alla singola persona migliora qualcosa (tempo, errori, interruzioni).
+- **Task**: assemblaggio semplice in un'area piccola e fissa, senza occlusioni, a spezzoni di pochi secondi:
+  accoppiare o impilare pochi oggetti, con 2–3 configurazioni e difficoltà diverse. Si simulano fatica,
+  distrazione ed errori (pezzi disallineati). Il robot entra in un secondo momento (es. passaggio dei pezzi).
+- **Camera**: Intel RealSense D435if (prestata dal laboratorio di robotica) al posto della webcam, per avere la
+  profondità misurata. Aggiunti `camera_realsense.py`, `prova_realsense.py` e l'opzione `--realsense` di
+  `acquisizione_pose.py`, che salva i punti del corpo in metri misurati con la profondità
+  (`*_pose3d_camera.csv`) e, a richiesta, le immagini di profondità.
+- Stabilità: gli scatti isolati si correggono con la mediana; per gli errori lunghi dipende da cosa serve al task.
+  Suggerimento di Lippi: misurare all'inizio le lunghezze degli arti della persona e usarle come vincolo.
+- Tempi: primi dati con poche configurazioni prima delle feste; da gennaio prove in laboratorio con il robot.
+
 ## 11–12 novembre 2026 – Analisi di stabilità dei punti
 
 - Strumento `stabilita.py`. Due tipi di errore, come chiesto dal prof (scatti isolati o errori consecutivi):
@@ -31,9 +47,10 @@ Le decisioni di progetto più importanti, con il motivo. Le voci più recenti so
 | Errori trovati dalla sola traiettoria | 2 su 45 | 3 su 14 | 22 su 36 (precisione 0,79) |
 | Errori segnalati dalla visibilità di MediaPipe | 0 su 45 | 0 su 14 | 1 su 36 |
 
-- Controllo a occhio sui fotogrammi (prova 3): negli scatti dei movimenti veloci il polso finisce per un solo
-  fotogramma in basso, lungo l'avambraccio, mentre la mano è in alto; nei movimenti complessi (mano dietro la testa)
-  il polso resta per alcuni fotogrammi sul busto.
+- Controllo a occhio su alcuni fotogrammi segnalati, nei video con lo scheletro (16 della prova 2, 9 della prova 3):
+  negli scatti dei movimenti veloci il polso finisce per un fotogramma in basso, vicino al gomito, mentre la mano è
+  in alto (prova 3); nei movimenti complessi, con la mano davanti alla bocca, il polso resta per alcuni fotogrammi
+  sul petto mentre il modello delle mani lo mette correttamente vicino al mento (prova 2, 91,7–92,9 s).
 - Cosa significa:
   - testa, spalle e gomiti sono stabili in tutte le condizioni;
   - gli errori riguardano i polsi, soprattutto nei movimenti complessi (occlusioni, mani vicino al viso o alla testa);

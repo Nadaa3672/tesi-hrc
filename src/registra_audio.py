@@ -41,6 +41,8 @@ class RegistratoreAudio:
         self.problemi = 0               # blocchi con avvisi (es. dati persi)
         self.flusso = None
         self.ultimo_db = None           # livello dell'ultimo blocco, da mostrare a schermo
+        self.picco = 0                  # campione più forte registrato (per accorgersi di un audio muto)
+        self.nome_microfono = ""
 
     def _ricevi(self, dati, n_campioni, info_tempo, stato):
         """Chiamata da sounddevice ogni volta che arriva un blocco di audio."""
@@ -63,6 +65,11 @@ class RegistratoreAudio:
                                      blocksize=int(FREQUENZA * DURATA_BLOCCO),
                                      device=self.dispositivo, callback=self._ricevi)
         self.flusso.start()
+        try:
+            self.nome_microfono = sd.query_devices(self.flusso.device, "input")["name"]
+        except Exception:
+            self.nome_microfono = "sconosciuto"
+        print(f"Microfono: {self.nome_microfono}")
 
     def svuota(self):
         """Scrive su file i blocchi arrivati. Va chiamata spesso (ogni fotogramma)."""
@@ -75,6 +82,8 @@ class RegistratoreAudio:
             self.file_wav.writeframes(dati.astype(np.int16).tobytes())
             self.campioni_scritti += len(dati)
             self.ultimo_db = livello_dbfs(dati)
+            if len(dati):
+                self.picco = max(self.picco, int(np.abs(dati.astype(np.int32)).max()))
 
     def ferma(self):
         if self.flusso is not None:
@@ -87,4 +96,7 @@ class RegistratoreAudio:
             "audio_frequenza_hz": FREQUENZA,
             "audio_durata_s": round(self.campioni_scritti / FREQUENZA, 1),
             "audio_blocchi_con_problemi": self.problemi,
+            "microfono": self.nome_microfono,
+            # 0 dBFS = massimo registrabile; con il microfono funzionante un battito di mani di solito supera -20
+            "audio_picco_dbfs": round(float(20 * np.log10(max(self.picco, 1) / 32768.0)), 1),
         }

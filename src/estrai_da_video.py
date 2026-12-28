@@ -16,9 +16,14 @@ Per ogni video crea, accanto al video, i file della sessione:
               Così anche le registrazioni fatte con le versioni precedenti
               ottengono la profondità.
 
-Il tempo t_s di ogni fotogramma viene preso dal file *_pose.csv della stessa
-sessione se esiste (così tutti i segnali stanno sullo stesso orologio),
-altrimenti dal numero del fotogramma diviso per i fotogrammi al secondo del video.
+  *_pose3d_camera.csv i 33 punti del corpo in METRI misurati con la profondità della
+              RealSense, se esiste la cartella *_profondita/ e il file non c'è già
+              (registrazioni fatte con --posa-dopo).
+
+Il tempo t_s di ogni fotogramma viene preso dal file *_tempi.csv della stessa
+sessione (tutti i fotogrammi) o, per le registrazioni più vecchie, da *_pose.csv
+(così tutti i segnali stanno sullo stesso orologio); altrimenti dal numero del
+fotogramma diviso per i fotogrammi al secondo del video.
 
 Uso:
     python src/estrai_da_video.py data/20261018_175018_mattina.mp4
@@ -32,11 +37,15 @@ import math
 import os
 from pathlib import Path
 
+import json
+
 import cv2
 import mediapipe as mp
 import numpy as np
 import pandas as pd
 from mediapipe.tasks.python import BaseOptions, vision
+
+from camera_realsense import distanza_punto, punto_3d
 
 CARTELLA_PROGETTO = Path(__file__).resolve().parents[1]
 MODELLO_POSA = CARTELLA_PROGETTO / "models" / "pose_landmarker_full.task"
@@ -51,12 +60,56 @@ def base_video(video):
 
 
 def tempi_dalla_posa(video):
-    """Tempi dei fotogrammi registrati dallo script di acquisizione, se disponibili."""
-    posa = Path(str(base_video(video)) + "_pose.csv")
-    if posa.exists():
-        df = pd.read_csv(posa, usecols=["frame", "t_s"])
-        return dict(zip(df["frame"], df["t_s"]))
+    """Tempi dei fotogrammi registrati dallo script di acquisizione, se disponibili:
+    prima *_tempi.csv (tutti i fotogrammi), poi *_pose.csv (registrazioni più vecchie)."""
+    for suffisso in ("_tempi.csv", "_pose.csv"):
+        percorso = Path(str(base_video(video)) + suffisso)
+        if percorso.exists():
+            df = pd.read_csv(percorso, usecols=["frame", "t_s"])
+            return dict(zip(df["frame"], df["t_s"]))
     return {}
+
+
+def dati_profondita(base):
+    """Per le registrazioni RealSense con --posa-dopo: cartella della profondità,
+    intrinseci della camera e numeri dei fotogrammi della camera. None se non servono
+    (niente profondità salvata, oppure *_pose3d_camera.csv c'è già)."""
+    cartella = Path(base + "_profondita")
+    info = Path(base + "_info.json")
+    if not cartella.is_dir() or not info.exists() or Path(base + "_pose3d_camera.csv").exists():
+        return None
+    descrizione = json.loads(info.read_text(encoding="utf-8")).get("realsense")
+    if not descrizione:
+        return None
+    coefficienti = descrizione["intrinseci_colore"].get("coefficienti_distorsione", [])
+    if any(abs(c) > 1e-9 for c in coefficienti):
+        print("  ATTENZIONE: la camera ha coefficienti di distorsione non nulli: i punti in metri "
+              "sono calcolati senza distorsione.")
+    frame_camera = {}
+    tempi = Path(base + "_tempi.csv")
+    if tempi.exists():
+        df = pd.read_csv(tempi, usecols=["frame", "frame_camera"])
+        frame_camera = dict(zip(df["frame"], df["frame_camera"]))
+    return {"cartella": cartella, "scala": descrizione["scala_profondita_m"],
+            "intrinseci": descrizione["intrinseci_colore"], "frame_camera": frame_camera}
+
+
+def riga_posa_camera(frame, t_s, risultato, profondita, dati):
+    """Come riga_camera dello script di acquisizione, ma dai file salvati."""
+    if not risultato.pose_landmarks or profondita is None:
+        return None
+    altezza, larghezza = profondita.shape
+    k = dati["intrinseci"]
+    numero = dati["frame_camera"].get(frame, "")
+    riga = [frame, t_s, "" if pd.isna(numero) else int(numero)]
+    for p in risultato.pose_landmarks[0]:
+        px, py = p.x * larghezza, p.y * altezza
+        distanza = distanza_punto(profondita, px, py, dati["scala"])
+        if distanza is None:
+            riga += ["", "", ""]
+        else:
+            riga += [round(v, 4) for v in punto_3d(px, py, distanza, k["fx"], k["fy"], k["cx"], k["cy"])]
+    return riga
 
 
 def angoli_testa(matrice):
@@ -146,9 +199,11 @@ def elabora(video):
     video = Path(video)
     base = str(base_video(video))
     tempi = tempi_dalla_posa(video)
-    scrivi_posa_2d = not tempi  # la posa la scriviamo solo se non c'è già
+    scrivi_posa_2d = not Path(base + "_pose.csv").exists()  # la posa la scriviamo solo se non c'è già
     scrivi_posa_3d = not Path(base + "_pose3d.csv").exists()
-    con_posa = scrivi_posa_2d or scrivi_posa_3d
+    profondita_dati = dati_profondita(base)
+    scrivi_camera = profondita_dati is not None
+    con_posa = scrivi_posa_2d or scrivi_posa_3d or scrivi_camera
     filmato = cv2.VideoCapture(str(video))
     if not filmato.isOpened():
         print(f"{video.name}: non riesco ad aprire il video, lo salto.")
@@ -162,8 +217,11 @@ def elabora(video):
         finali.append(base + "_pose.csv")
     if scrivi_posa_3d:
         finali.append(base + "_pose3d.csv")
+    if scrivi_camera:
+        finali.append(base + "_pose3d_camera.csv")
     f_posa = open(parziale(base + "_pose.csv"), "w", newline="") if scrivi_posa_2d else None
     f_posa_3d = open(parziale(base + "_pose3d.csv"), "w", newline="") if scrivi_posa_3d else None
+    f_camera = open(parziale(base + "_pose3d_camera.csv"), "w", newline="") if scrivi_camera else None
     try:
         with rilevatore_viso, rilevatore_mani, \
                 open(parziale(base + "_viso.csv"), "w", newline="") as f_viso, \
@@ -181,6 +239,12 @@ def elabora(video):
                 scrivi_posa_3d_csv = csv.writer(f_posa_3d)
                 scrivi_posa_3d_csv.writerow(["frame", "t_s"] + [f"{n}_{a}" for n in NOMI_PUNTI
                                                                 for a in ("x", "y", "z")])
+            scrivi_camera_csv = None
+            if scrivi_camera:
+                scrivi_camera_csv = csv.writer(f_camera)
+                scrivi_camera_csv.writerow(["frame", "t_s", "frame_camera"]
+                                           + [f"{n}_{a}" for n in NOMI_PUNTI for a in ("x", "y", "z")])
+            con_profondita = 0
 
             frame, ultimo_ms, con_viso, con_mani, con_corpo = 0, -1, 0, 0, 0
             while True:
@@ -216,12 +280,19 @@ def elabora(video):
                     riga3d = riga_posa_3d(frame, t_s, risultato_posa)
                     if riga3d is not None and scrivi_posa_3d:
                         scrivi_posa_3d_csv.writerow(riga3d)
+                    if scrivi_camera:
+                        profondita = cv2.imread(str(profondita_dati["cartella"] / f"{frame:06d}.png"),
+                                                cv2.IMREAD_UNCHANGED)
+                        riga_cam = riga_posa_camera(frame, t_s, risultato_posa, profondita, profondita_dati)
+                        if riga_cam is not None:
+                            scrivi_camera_csv.writerow(riga_cam)
+                            con_profondita += 1
 
                 frame += 1
                 if frame % 300 == 0:
                     print(f"  {video.name}: {frame}/{totale} fotogrammi")
     finally:
-        for f in (f_posa, f_posa_3d):
+        for f in (f_posa, f_posa_3d, f_camera):
             if f is not None:
                 f.close()
         if rilevatore_posa is not None:
@@ -236,6 +307,8 @@ def elabora(video):
     if con_posa:
         cosa = "posa e profondità" if scrivi_posa_2d else "profondità"
         messaggio += f", corpo in {con_corpo}/{frame} ({cosa} estratte dal video)"
+    if scrivi_camera:
+        messaggio += f", punti in metri dalla profondità in {con_profondita}/{frame}"
     print(messaggio + ".")
 
 
