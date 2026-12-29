@@ -21,6 +21,7 @@ tesi-hrc/
 │   ├── dividi_prove.py        task con i blocchetti: battiti di mani -> le 15 prove della sessione
 │   ├── misure_prove.py        task con i blocchetti: misure per ogni prova (durata, polso, pause, sguardi, orologio)
 │   ├── scatola.py             task con i blocchetti: posizione della scatola e mano sopra la scatola (con la profondità)
+│   ├── spazio_comune.py       alternativa appresa: una rete causale per segnale -> spazio comune -> stesso valore
 │   ├── pipeline.py            pipeline 1.0: tutti i segnali -> tempo che manca alla fine della prova, con studi ablativi
 │   ├── acquisizione_pose.py   webcam o RealSense (+ microfono) -> corpo in tempo reale (anche in metri), video, audio, eventi
 │   ├── camera_realsense.py    lettura della camera Intel RealSense (colore + profondità allineata)
@@ -255,6 +256,24 @@ sessioni tranne una e provando su quella, a turno. Con `--ablazioni` toglie un m
 ogni modulo da solo insieme al contesto. `--senza` spegne dei moduli. Le finestre si calcolano la prima volta
 e si riusano (`--ricalcola` per rifarle). Scrive in `<cartella>\pipeline`: `finestre_*.csv`, `previsioni.csv`,
 `risultati_modelli.csv`, `ablazioni.csv`, `grafico_sessione.png`, `grafico_ablazioni.png`.
+
+### 11. Spazio di incorporazione comune (rete neurale)
+
+Serve PyTorch (`pip install torch`). Dopo `pipeline.py` (usa le stesse finestre per il confronto):
+
+```
+python src/spazio_comune.py C:\datiTesi\registrazioni
+python src/spazio_comune.py C:\datiTesi\registrazioni --ablazioni
+```
+
+Porta ogni segnale a 10 valori al secondo per ogni prova (posizioni dei punti, valori del viso, volume, orologio:
+niente misure calcolate a mano), lo passa a una piccola rete convolutiva causale con convoluzioni dilatate (tipo
+WaveNet, guarda solo gli ultimi ~6 s) che produce un vettore di 16 numeri, fa la media dei vettori dei segnali
+disponibili (spazio comune) e stima i secondi che mancano alla fine della prova. Stessa valutazione di
+`pipeline.py` (addestra su 5 sessioni, prova sulla sesta), ripetuta con 3 semi. È lento: circa 8 minuti con tutti
+i moduli su 2 processori, e ogni prova di `--ablazioni` altrettanto (le ablazioni si salvano una alla volta e
+riprendono da dove erano arrivate). Scrive in `<cartella>\pipeline`: `sequenze_10hz.npz`,
+`previsioni_spazio_comune.csv`, `risultati_spazio_comune.csv`, `ablazioni_spazio_comune.csv`.
 
 ## Le misure
 

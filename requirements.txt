@@ -4,6 +4,7 @@ numpy
 pandas
 scipy
 scikit-learn
+torch
 matplotlib
 sounddevice
 emotiefflib
