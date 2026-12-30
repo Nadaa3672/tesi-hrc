@@ -65,6 +65,15 @@ PIANO = {
     "distrazione1": [2, 6, 10],
     "sera2": [8, 12],          # prova 4: errore previsto ma dimenticato (detto da Nada, 14/12)
     "distrazione2": [3, 7, 11],
+    # sessioni con tre livelli di distrazione (dal 29/12): normale = livello 0,
+    # distrazione = livello 1 (parole con una lettera), doppia = livello 2 (parole
+    # alternando due lettere). Un errore per configurazione, in prove diverse.
+    "normale3": [4, 11, 15],
+    "doppia1": [5, 7, 12],
+    "distrazione3": [6, 8, 13],
+    "distrazione4": [3, 10, 14],
+    "normale4": [5, 9, 13],
+    "doppia2": [4, 9, 11],
 }
 ERRORI = {"C1": "due blocchetti scambiati", "C2": "due blocchetti scambiati",
           "C3": "blocchetto in cima storto"}
