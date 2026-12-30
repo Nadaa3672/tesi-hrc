@@ -84,7 +84,7 @@ Logger "Senza restrizioni"; sull'orologio, permesso "Sensori del corpo" e cintur
    di Sensor Logger mostra solo il tempo, non il battito).
 3. Avvia la webcam: `python src/acquisizione_pose.py --sessione prova --video`
 4. Aspetta circa 10 secondi con le mani ferme.
-5. **Scuoti il polso con l'orologio 3 volte davanti alla webcam** e premi SPAZIO: servirà ad allineare.
+5. **Scuoti il polso con l'orologio 3 volte davanti alla webcam**: servirà ad allineare (il programma trova le scosse da solo, non serve premere SPAZIO).
 6. Svolgi il compito, con la webcam sempre ferma. Alla fine premi Q sulla webcam,
    aspetta 10 secondi e ferma Sensor Logger.
 7. Prima di esportare, apri la registrazione nel telefono e controlla che i sensori "Watch" coprano

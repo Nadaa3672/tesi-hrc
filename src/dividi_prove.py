@@ -3,7 +3,8 @@
 Ogni prova comincia e finisce con un battito di mani. I battiti si trovano così:
   1. nell'audio: suoni brevi e forti (sopra SOGLIA_DB in finestre da 10 ms);
   2. suono "da battito": un blocchetto sul legno ha più energia sotto 1000 Hz
-     (quota_basse) di un battito di mani;
+     (quota_basse) di un battito di mani, salvo i suoni con mani vicinissime, lunghi
+     e forti, che sono sempre battiti (BATTITO_SICURO, aggiunto il 30/12);
   3. nel video: in quel momento i due polsi sono abbastanza vicini;
   4. due battiti veri non sono mai a meno di VICINI_S secondi: se capita, si tiene
      il più forte.
@@ -45,7 +46,13 @@ import numpy as np
 import pandas as pd
 
 SOGLIA_DB = -20.0      # dBFS in finestre da 10 ms: battiti e colpi forti
-QUOTA_BASSE_MAX = 0.32 # quota di energia sotto 1000 Hz: sopra è un colpo di blocchetto
+QUOTA_BASSE_MAX = 0.32 # quota di energia sotto 1000 Hz: sopra è un colpo di blocchetto...
+# ...a meno che il suono abbia tutto di un battito: mani vicinissime, suono lungo e forte.
+# Aggiunto il 30/12: in normale3 i battiti avevano più energia sotto 1000 Hz (quota mediana
+# 0,21 invece di 0,08–0,14 a dicembre; 9 battiti tra 0,32 e 0,47). I colpi di blocchetti visti
+# in tutte le sessioni sono brevi e deboli (10–30 ms, sotto −15 dB) oppure con le mani lontane
+# (0,97 e 1,94 larghezze di spalle), quindi non rientrano in questa eccezione.
+BATTITO_SICURO = {"polsi_max": 0.6, "durata_min_ms": 30, "picco_min_db": -13.0}
 DISTANZA_MAX = 1.6     # larghezze di spalle tra i due polsi (battito vero più lontano visto: 1,37)
 VICINI_S = 5.0         # due battiti veri distano sempre di più (prova più breve vista: 8,9 s)
 FINESTRA_S = 0.3       # si cerca la distanza minima tra i polsi entro ±0,3 s dal suono
@@ -168,7 +175,10 @@ def scegli_battiti(suoni, escludi, includi):
             motivi.append("incluso a mano")
         elif any(abs(s.t_s - t) <= 0.3 for t in escludi):
             motivi.append("escluso a mano")
-        elif not s.quota_basse < QUOTA_BASSE_MAX:
+        elif not s.quota_basse < QUOTA_BASSE_MAX and not (
+                s.distanza_polsi < BATTITO_SICURO["polsi_max"]
+                and s.durata_ms >= BATTITO_SICURO["durata_min_ms"]
+                and s.picco_db >= BATTITO_SICURO["picco_min_db"]):
             motivi.append("suono da blocchetto")
         elif not s.distanza_polsi < DISTANZA_MAX:
             motivi.append("mani lontane")
