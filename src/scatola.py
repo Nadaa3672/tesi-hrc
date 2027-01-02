@@ -51,6 +51,7 @@ import cv2
 import numpy as np
 import pandas as pd
 
+LARGHEZZA_TIPICA = 166      # px: larghezza della faccia della scatola nelle sessioni di dicembre (162–168)
 RAPPORTO_ALTEZZA = 0.58      # altezza/larghezza della faccia della scatola (mediana di 5 sessioni: 0,57–0,59)
 MARGINE_LATI = 0.10          # frazione della larghezza aggiunta a destra e a sinistra
 SOPRA_MAX = 0.8              # quanto sopra il bordo alto (in larghezze) può stare la mano
@@ -87,6 +88,14 @@ def trova_scatola(mediana):
     k = 1 + int(np.argmax(stat[1:, 4]))
     x, y, w, h, _ = stat[k]
     basso = int(y + h)
+    if w > 1.2 * LARGHEZZA_TIPICA:
+        # i blocchetti appoggiati accanto alla scatola si sono uniti alla zona color legno
+        # (distrazione3, 31/12: larghezza 295 px). La scatola è sempre a sinistra dei
+        # blocchetti nell'immagine: si tiene il bordo sinistro e la larghezza tipica.
+        print(f"ATTENZIONE: zona color legno larga {w} px (tipica {LARGHEZZA_TIPICA}): "
+              "probabilmente comprende i blocchetti. Tengo il bordo sinistro e la larghezza tipica: "
+              "guarda l'immagine di controllo.")
+        w = LARGHEZZA_TIPICA
     return {"x": int(x), "larghezza": int(w), "basso": basso,
             "alto": int(round(basso - RAPPORTO_ALTEZZA * w)), "altezza_trovata": int(h)}
 
